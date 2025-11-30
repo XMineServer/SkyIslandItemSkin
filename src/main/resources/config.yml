@@ -1,0 +1,11 @@
+minecraft:
+  netherite_sword:
+    colored_handle:
+      colored: true
+      translateName: skin.skyisland.netherite_sword.colored_handle
+
+myitems:
+  netherite_dragonslayer:
+    3dtexture:
+      colored: false
+      translateName: skin.skyisland.netherite_dragonslayer.3dtexture
