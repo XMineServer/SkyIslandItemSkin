@@ -15,10 +15,12 @@ import io.papermc.paper.command.brigadier.MessageComponentSerializer;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.entity.HumanEntity;
 import org.skyisland.item.skin.ItemSkinComponent;
-import org.skyisland.item.skin.skin.SkinIdentifier;
+import org.skyisland.item.skin.SkinConfiguration;
+import org.skyisland.item.skin.item.ItemKey;
+import org.skyisland.item.skin.item.ItemSkin;
 
-import java.util.Collection;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -41,7 +43,7 @@ public class SkinCommand {
 
     private static final String SKIN_ARGUMENT = "skin";
 
-    private final Collection<? extends SkinIdentifier> availableSkins;
+    private final SkinConfiguration skinConfiguration;
     private final ItemSkinComponent itemSkinComponent;
 
     public LiteralCommandNode<CommandSourceStack> createCommand() {
@@ -87,9 +89,9 @@ public class SkinCommand {
                 return builder.build();
             }
             var item = equipment.getItemInMainHand();
-            availableSkins.stream()
-                    .filter(skin -> skin.matchItem(item))
-                    .map(SkinIdentifier::customModel)
+            var itemKey = ItemKey.fromItem(item);
+            skinConfiguration.itemSkins(itemKey).stream()
+                    .map(ItemSkin::skinName)
                     .filter(customModel -> customModel.toLowerCase(Locale.ROOT).startsWith(remaining.toLowerCase(Locale.ROOT)))
                     .forEach(builder::suggest);
             return builder.build();
@@ -107,7 +109,7 @@ public class SkinCommand {
         var item = equipment.getItemInMainHand();
         itemSkinComponent.removeSkin(item).ifPresentOrElse(
                 skinIdentifier -> command.getSource().getSender()
-                        .sendMessage("Success clear skin %s".formatted(skinIdentifier.customModel())),
+                        .sendMessage("Success clear skin %s".formatted(skinIdentifier.itemSkin())),
                 () -> command.getSource().getSender()
                         .sendMessage("Item have no skin")
         );
@@ -128,16 +130,20 @@ public class SkinCommand {
             throw ERROR_MUST_HOLD_ITEM.create();
         }
         var item = equipment.getItemInMainHand();
-        var optSkin = availableSkins.stream()
-                .filter(s -> s.matchItem(item))
-                .filter(s -> s.customModel().equals(skin))
+        var itemKey = ItemKey.fromItem(item);
+        var optSkin = skinConfiguration.itemSkins(itemKey).stream()
+                .filter(s -> s.itemKey().matchItem(item))
+                .filter(s -> s.skinName().equals(skin))
+                .map(skinConfiguration::getSkinDescription)
+                .filter(Optional::isPresent)
+                .map(Optional::get)
                 .findFirst();
         if (optSkin.isEmpty()) {
             throw ERROR_SKIN_NOT_FOUND.create();
         }
         var skinIdentifier = optSkin.get();
         equipment.setItemInMainHand(itemSkinComponent.setSkin(item, skinIdentifier));
-        command.getSource().getSender().sendMessage("Success set skin %s".formatted(skinIdentifier.customModel()));
+        command.getSource().getSender().sendMessage("Success set skin %s".formatted(skinIdentifier.itemSkin()));
         return Command.SINGLE_SUCCESS;
     }
 

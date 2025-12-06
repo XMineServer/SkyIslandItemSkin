@@ -1,46 +1,42 @@
 package org.skyisland.item.skin;
 
-import dev.lone.itemsadder.api.CustomStack;
-import org.bukkit.NamespacedKey;
+import net.kyori.adventure.text.Component;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.skyisland.item.skin.skin.ItemSkin;
-import org.skyisland.item.skin.skin.SkinIdentifier;
+import org.skyisland.item.skin.item.ItemSkinDescription;
 
+import java.util.List;
 import java.util.Optional;
 
 public class SkinPatternComponent {
 
-    private final NamespacedKey skinKey;
-    private final NamespacedKey itemKey;
-    private final CustomStack baseStack;
+    private final ItemSkinDescription.NamespaceKeyProvider namespaceKeyProvider;
+    private final TemplateItem templateItem;
 
-    public SkinPatternComponent(JavaPlugin plugin, CustomStack baseStack) {
-        this.skinKey = NamespacedKey.fromString("skin", plugin);
-        this.itemKey = NamespacedKey.fromString("item", plugin);
-        this.baseStack = baseStack;
+    public SkinPatternComponent(JavaPlugin plugin, TemplateItem templateItem) {
+        this.templateItem = templateItem;
+        this.namespaceKeyProvider = ItemSkinDescription.NamespaceKeyProvider.createProvider(plugin, "pattern");
     }
 
-    public Optional<SkinIdentifier> getSkinIdentifier(ItemStack pattern) {
-        var pdc = pattern.getPersistentDataContainer();
-        if (!pdc.has(skinKey) || !pdc.has(itemKey)) return Optional.empty();
-        var skin = pdc.get(skinKey, PersistentDataType.STRING);
-        var item = pdc.get(itemKey, PersistentDataType.STRING);
-        if (skin == null || item == null) return Optional.empty();
-        var parts = item.split(":", 2);
-        if (parts.length != 2) return Optional.empty();
-        return Optional.of(new ItemSkin(parts[0], parts[1], skin));
+    public Optional<ItemSkinDescription> getSkinDescription(ItemStack pattern) {
+        return ItemSkinDescription.getItemSkinDescription(namespaceKeyProvider, pattern.getPersistentDataContainer());
     }
 
-    public ItemStack createPattern(SkinIdentifier skinIdentifier) {
-        var pattern = baseStack.getItemStack().clone();
+    public ItemStack createPattern(ItemSkinDescription skinIdentifier) {
+        var pattern = templateItem.get();
         pattern.setAmount(1);
-        pattern.editPersistentDataContainer((pdc) -> {
-            pdc.set(skinKey, PersistentDataType.STRING , skinIdentifier.namespacesId());
-            pdc.set(itemKey, PersistentDataType.STRING , skinIdentifier.customModel());
-        });
+        pattern.editPersistentDataContainer(editor -> skinIdentifier.saveItemSkinDescription(namespaceKeyProvider, editor));
+        pattern.editMeta(ItemMeta.class, meta ->
+            meta.lore(List.of(
+                    Component.translatable(skinIdentifier.translateName())
+            ))
+        );
         return pattern;
+    }
+
+    public boolean isTemplate(ItemStack item) {
+        return templateItem.test(item);
     }
 
 }

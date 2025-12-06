@@ -10,11 +10,10 @@ import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.CraftingRecipe;
 import org.bukkit.inventory.ItemStack;
-import org.skyisland.item.skin.skin.SkinIdentifier;
+import org.skyisland.item.skin.item.ItemSkinDescription;
 
 import java.util.*;
 
-@SuppressWarnings("UnstableApiUsage")
 public class DyeRecipeHandler implements Listener {
 
     private final Key ARMOR_DYE_RECIPE_KEY = Key.key(Key.MINECRAFT_NAMESPACE, "armor_dye");
@@ -38,13 +37,11 @@ public class DyeRecipeHandler implements Listener {
     );
 
     private final ItemSkinComponent itemSkinComponent;
-    private final Set<? extends SkinIdentifier> coloredSkins;
-    private final Collection<Key> defaultDyeable;
+    private final SkinConfiguration skinConfiguration;
 
-    public DyeRecipeHandler(Collection<Key> defaultDyeable, ItemSkinComponent itemSkinComponent, Set<? extends SkinIdentifier> coloredSkins) {
+    public DyeRecipeHandler(ItemSkinComponent itemSkinComponent, SkinConfiguration skinConfiguration) {
         this.itemSkinComponent = itemSkinComponent;
-        this.coloredSkins = coloredSkins;
-        this.defaultDyeable = defaultDyeable;
+        this.skinConfiguration = skinConfiguration;
     }
 
     @EventHandler
@@ -104,11 +101,13 @@ public class DyeRecipeHandler implements Listener {
     }
 
     private boolean isDefaultColored(ItemStack item) {
-        return defaultDyeable.contains(item.getType().key());
+        return skinConfiguration.isDefaultDyeable(item);
     }
 
     private boolean isCustomColored(ItemStack item) {
-        return itemSkinComponent.getSkin(item).map(coloredSkins::contains).orElse(false);
+        return itemSkinComponent.getSkin(item)
+                .map(ItemSkinDescription::colored)
+                .orElse(false);
     }
 
 

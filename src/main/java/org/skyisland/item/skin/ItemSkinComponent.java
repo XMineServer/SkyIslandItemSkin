@@ -1,125 +1,104 @@
 package org.skyisland.item.skin;
 
-import dev.lone.itemsadder.api.CustomStack;
 import io.papermc.paper.datacomponent.DataComponentTypes;
-import net.kyori.adventure.key.Key;
-import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.skyisland.item.skin.skin.ItemSkin;
-import org.skyisland.item.skin.skin.SkinIdentifier;
+import org.skyisland.item.skin.item.ItemSkinDescription;
 
-import java.util.Collection;
-import java.util.List;
+import java.util.ArrayList;
 import java.util.Optional;
 
 @SuppressWarnings("UnstableApiUsage")
 public class ItemSkinComponent {
 
-    private final NamespacedKey skinKey;
-    private final Collection<Key> defaultDyeable;
+    private final ItemSkinDescription.NamespaceKeyProvider namespaceKeyProvider;
 
-    public ItemSkinComponent(JavaPlugin plugin, Collection<Key> defaultDyeable) {
-        this.skinKey = NamespacedKey.fromString("item_skin", plugin);
-        this.defaultDyeable = defaultDyeable;
+    public ItemSkinComponent(JavaPlugin plugin) {
+        this.namespaceKeyProvider = ItemSkinDescription.NamespaceKeyProvider.createProvider(plugin, "item");
     }
 
     /**
      * Ничего не изменяет, если скин неприменим
-     * */
-    public ItemStack setSkin(ItemStack item, SkinIdentifier skin) {
-        if (!skin.matchItem(item)) return item;
+     */
+    public ItemStack setSkin(ItemStack item, ItemSkinDescription skin) {
+        if (!skin.itemSkin().itemKey().matchItem(item)) return item;
         var meta = item.getItemMeta();
         if (meta != null) {
-            var cmdComponent = meta.getCustomModelDataComponent();
-            cmdComponent.setStrings(List.of(skin.customModel()));
-            cmdComponent.setFloats(List.of());
-            meta.setCustomModelDataComponent(cmdComponent);
-            item.setItemMeta(meta);
-            item.editPersistentDataContainer((c) -> c.set(skinKey, PersistentDataType.STRING, skin.customModel()));
+            item.setItemMeta(setModelData(meta, skin));
+            item.editPersistentDataContainer(editor -> skin.saveItemSkinDescription(namespaceKeyProvider, editor));
         }
         return item;
     }
 
     /**
      * Удаляет текущий скин, если он есть
-     * */
-    public Optional<SkinIdentifier> removeSkin(ItemStack item) {
-        var customItem = CustomStack.byItemStack(item);
-        String namespace;
-        String key;
-        if (customItem != null) {
-            namespace = customItem.getNamespace();
-            key = customItem.getId();
-        } else {
-            namespace = NamespacedKey.MINECRAFT_NAMESPACE;
-            key = item.getType().key().value();
-        }
-        var pdc = item.getPersistentDataContainer();
-        if (pdc.has(skinKey, PersistentDataType.STRING)) {
-            var skin = pdc.get(skinKey, PersistentDataType.STRING);
-            item.editPersistentDataContainer((c) -> c.remove(skinKey));
-            if (!defaultDyeable.contains(item.getType().key())) {
-                clearColor(item);
+     */
+    public Optional<ItemSkinDescription> removeSkin(ItemStack item) {
+        var optSkinDescription = ItemSkinDescription.getItemSkinDescription(namespaceKeyProvider, item.getPersistentDataContainer());
+        optSkinDescription.ifPresent((skinDescription) -> {
+            item.editPersistentDataContainer(editor -> ItemSkinDescription.removeItemSkinDescription(namespaceKeyProvider, editor));
+            ItemMeta itemMeta = item.getItemMeta();
+            if (itemMeta != null) {
+                item.setItemMeta(clearModelData(itemMeta, skinDescription));
             }
-
-            var clearStack = CustomStack.getInstance(customItem.getNamespacedID());
-
-            if (clearStack.getItemStack().getItemMeta() != null) {
-                item.setItemMeta(clearStack.getItemStack().getItemMeta().clone());
-            }
-
-            if (skin != null) {
-                return Optional.of(new ItemSkin(namespace, key, skin));
-            } else {
-                return Optional.empty();
-            }
-        } else {
-            return Optional.empty();
-        }
+        });
+        return optSkinDescription;
     }
 
     /**
      * Получает идентификатор скина, если он установлен
-     * */
-    public Optional<SkinIdentifier> getSkin(ItemStack item) {
-        var customItem = CustomStack.byItemStack(item);
-        String namespace;
-        String key;
-        if (customItem != null) {
-            namespace = customItem.getNamespace();
-            key = customItem.getId();
-        } else {
-            namespace = NamespacedKey.MINECRAFT_NAMESPACE;
-            key = item.getType().key().value();
-        }
-        var pdc = item.getPersistentDataContainer();
-        if (pdc.has(skinKey, PersistentDataType.STRING)) {
-            var skin = pdc.get(skinKey, PersistentDataType.STRING);
-            if (skin != null) {
-                return Optional.of(new ItemSkin(namespace, key, skin));
-            } else {
-                return Optional.empty();
-            }
-        } else {
-            return Optional.empty();
-        }
+     */
+    public Optional<ItemSkinDescription> getSkin(ItemStack item) {
+        return ItemSkinDescription.getItemSkinDescription(namespaceKeyProvider, item.getPersistentDataContainer());
     }
 
     /**
      * Проверяет, покрашен ли предмет
-     * */
+     */
     public boolean hasColor(ItemStack item) {
         return item.hasData(DataComponentTypes.DYED_COLOR);
     }
 
     /**
      * Удаляет цвет с предмета
-     * */
+     */
     public void clearColor(ItemStack item) {
         item.resetData(DataComponentTypes.DYED_COLOR);
     }
 
+    private ItemMeta setModelData(ItemMeta meta, ItemSkinDescription skinDescription) {
+        var cmdComponent = meta.getCustomModelDataComponent();
+
+        ArrayList<String> strings = new ArrayList<>(skinDescription.string());
+        strings.addAll(cmdComponent.getStrings());
+        cmdComponent.setStrings(strings);
+
+        ArrayList<Float> floats = new ArrayList<>(skinDescription.floats());
+        floats.addAll(cmdComponent.getFloats());
+        cmdComponent.setFloats(floats);
+
+        meta.setCustomModelDataComponent(cmdComponent);
+
+        return meta;
+    }
+
+    private ItemMeta clearModelData(ItemMeta meta, ItemSkinDescription skinDescription) {
+        var cmdComponent = meta.getCustomModelDataComponent();
+        cmdComponent.setStrings(
+                cmdComponent.getStrings().stream()
+                        .filter(s -> !skinDescription.string().contains(s))
+                        .toList()
+        );
+        cmdComponent.setFloats(
+                cmdComponent.getFloats().stream()
+                        .filter(s -> !skinDescription.floats().contains(s))
+                        .toList()
+        );
+
+        meta.setCustomModelDataComponent(cmdComponent);
+
+        return meta;
+    }
 
 }
