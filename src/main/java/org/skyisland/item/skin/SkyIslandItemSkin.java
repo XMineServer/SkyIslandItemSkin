@@ -1,5 +1,6 @@
 package org.skyisland.item.skin;
 
+import dev.lone.itemsadder.api.CustomStack;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.key.Key;
 import org.bukkit.Bukkit;
@@ -11,9 +12,7 @@ import org.skyisland.item.skin.item.ItemKey;
 import org.skyisland.item.skin.item.ItemSkin;
 import org.skyisland.item.skin.item.ItemSkinDescription;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
+import java.util.*;
 
 @SuppressWarnings({"UnstableApiUsage", "unused"})
 public class SkyIslandItemSkin extends JavaPlugin {
@@ -48,20 +47,67 @@ public class SkyIslandItemSkin extends JavaPlugin {
 
     private List<ItemSkinDescription> loadItemSkins() {
         ConfigurationSection configurationSection = getConfig();
+        var skinSectionList = configurationSection.getList("skins", List.of());
         List<ItemSkinDescription> skins = new ArrayList<>();
-        for (String namespace : configurationSection.getKeys(false)) {
-            var namespaceSection = configurationSection.getConfigurationSection(namespace);
-            if (namespaceSection == null) continue;
-
-            for (String key : namespaceSection.getKeys(false)) {
-                var itemSection = namespaceSection.getConfigurationSection(key);
-                if (itemSection == null) continue;
-
-                ItemKey itemKey = new ItemKey(namespace, key);
-                skins.addAll(loadItemSection(itemSection, itemKey));
-            }
+        for (Object entry : skinSectionList) {
+            if (!(entry instanceof Map<?, ?> section)) continue;
+            loadSkin(section).ifPresent(skins::add);
         }
         return skins;
+    }
+
+    private String toString(Object o) {
+        if (o instanceof String s) {
+            return s;
+        } else {
+            return null;
+        }
+    }
+
+    private boolean toBoolean(Object o, boolean defaultVal) {
+        if (o instanceof Boolean b) {
+            return b;
+        } else {
+            return defaultVal;
+        }
+    }
+
+    private Optional<ItemSkinDescription> loadSkin(Map<?, ?> section) {
+        String id = toString(section.get("id"));
+        String name = toString(section.get("name"));
+        boolean colored = toBoolean(section.get("colored"), false);
+        String translateName = toString(section.get("translateName"));
+        String displayName = toString(section.get("displayName"));
+        String itemAdderReference = toString(section.get("itemAdderReference"));
+        List<String> strings = List.of();
+        List<Float> floats = List.of();
+        if (id == null) {
+            getLogger().warning("id not found");
+            return Optional.empty();
+        }
+        if (name == null) {
+            getLogger().warning("name not found");
+            return Optional.empty();
+        }
+        if (translateName == null) {
+            getLogger().warning("translateName not found");
+            return Optional.empty();
+        }
+        if (itemAdderReference != null) {
+            var stack = CustomStack.getInstance(itemAdderReference);
+            if (stack != null) {
+                var cmd = stack.getItemStack().getItemMeta().getCustomModelDataComponent();
+                strings = cmd.getStrings();
+                floats = cmd.getFloats();
+            }
+        }
+        return Optional.of(new ItemSkinDescription(
+            new ItemSkin(ItemKey.fromString(id), name),
+                strings,
+                floats,
+                translateName,
+                colored
+        ));
     }
 
     private static Collection<ItemSkinDescription> loadItemSection(ConfigurationSection section, ItemKey key) {
