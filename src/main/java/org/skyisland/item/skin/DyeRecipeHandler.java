@@ -1,65 +1,134 @@
 package org.skyisland.item.skin;
 
-import net.kyori.adventure.key.Key;
+import org.bukkit.Color;
+import org.bukkit.Keyed;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.CraftingRecipe;
-import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.*;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.skyisland.item.skin.item.ItemSkinDescription;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 public class DyeRecipeHandler implements Listener {
 
-    private final Key ARMOR_DYE_RECIPE_KEY = Key.key(Key.MINECRAFT_NAMESPACE, "armor_dye");
-    private final Set<Material> DYE_SET = Set.of(
-            Material.WHITE_DYE,
-            Material.ORANGE_DYE,
-            Material.MAGENTA_DYE,
-            Material.LIGHT_BLUE_DYE,
-            Material.YELLOW_DYE,
-            Material.LIME_DYE,
-            Material.PINK_DYE,
-            Material.GRAY_DYE,
-            Material.LIGHT_GRAY_DYE,
-            Material.CYAN_DYE,
-            Material.PURPLE_DYE,
-            Material.BLUE_DYE,
-            Material.BROWN_DYE,
-            Material.GREEN_DYE,
-            Material.RED_DYE,
-            Material.BLACK_DYE
-    );
+    private static final Map<Material, Color> DYE_MAP;
+
+    static {
+        Map<Material, Color> map = new HashMap<>();
+        map.put(Material.WHITE_DYE, Color.fromRGB(0xF9FFFE));
+        map.put(Material.ORANGE_DYE, Color.fromRGB(0xF9801D));
+        map.put(Material.MAGENTA_DYE, Color.fromRGB(0xC74EBD));
+        map.put(Material.LIGHT_BLUE_DYE, Color.fromRGB(0x3AB3DA));
+        map.put(Material.YELLOW_DYE, Color.fromRGB(0xFED83D));
+        map.put(Material.LIME_DYE, Color.fromRGB(0x80C71F));
+        map.put(Material.PINK_DYE, Color.fromRGB(0xF38BAA));
+        map.put(Material.GRAY_DYE, Color.fromRGB(0x474F52));
+        map.put(Material.LIGHT_GRAY_DYE, Color.fromRGB(0x9D9D97));
+        map.put(Material.CYAN_DYE, Color.fromRGB(0x169C9C));
+        map.put(Material.PURPLE_DYE, Color.fromRGB(0x8932B8));
+        map.put(Material.BLUE_DYE, Color.fromRGB(0x3C44AA));
+        map.put(Material.BROWN_DYE, Color.fromRGB(0x835432));
+        map.put(Material.GREEN_DYE, Color.fromRGB(0x5E7C16));
+        map.put(Material.RED_DYE, Color.fromRGB(0xB02E26));
+        map.put(Material.BLACK_DYE, Color.fromRGB(0x1D1D21));
+        DYE_MAP = Collections.unmodifiableMap(map);
+    }
 
     private final ItemSkinComponent itemSkinComponent;
-    private final SkinConfiguration skinConfiguration;
+    private final Set<NamespacedKey> recipeKeys;
+    private final Collection<ShapelessRecipe> recipes;
 
-    public DyeRecipeHandler(ItemSkinComponent itemSkinComponent, SkinConfiguration skinConfiguration) {
+    public DyeRecipeHandler(JavaPlugin plugin, ItemSkinComponent itemSkinComponent, Collection<Material> dyeableRecipe) {
         this.itemSkinComponent = itemSkinComponent;
-        this.skinConfiguration = skinConfiguration;
+        this.recipes = createDyeRecipe(plugin, dyeableRecipe);
+        this.recipeKeys = Set.of(this.recipes.stream().map(CraftingRecipe::getKey).toArray(NamespacedKey[]::new));
     }
 
-    @EventHandler
-    public void dyeRecipeHandler(PrepareItemCraftEvent e) {
-        if (e.getRecipe() instanceof CraftingRecipe recipe) {
-            if (ARMOR_DYE_RECIPE_KEY.equals(recipe.getKey())) {
-                List<ItemStack> notDyeItems = Arrays.stream(e.getInventory().getMatrix())
-                        .filter(Objects::nonNull)
-                        .filter(s -> !isDye(s))
-                        .toList();
-                boolean isAllow = notDyeItems.stream().anyMatch(this::isAllowToDye);
-                if (!isAllow) {
-                    e.getInventory().setResult(null);
-                }
+    private static RecipeChoice dyeRecipeChoose() {
+        return new RecipeChoice.MaterialChoice(DYE_MAP.keySet().toArray(Material[]::new));
+    }
+
+    private static Collection<ShapelessRecipe> createDyeRecipe(JavaPlugin plugin, Collection<Material> dyeableRecipe) {
+        if (dyeableRecipe.isEmpty()) return Collections.emptyList();
+        ArrayList<ShapelessRecipe> recipes = new ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            ShapelessRecipe recipe = new ShapelessRecipe(
+                    new NamespacedKey(plugin, "skin_dye_" + i),
+                    new ItemStack(Material.WHITE_DYE)
+            );
+            recipe.addIngredient(new RecipeChoice.MaterialChoice(dyeableRecipe.toArray(Material[]::new)));
+            for (int j = 0; j < i; j++) {
+                recipe.addIngredient(dyeRecipeChoose());
             }
+            recipes.add(recipe);
+        }
+        return recipes;
+    }
+
+    public Collection<? extends Recipe> getRecipes() {
+        return Collections.unmodifiableCollection(recipes);
+    }
+
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
+    public void dyeRecipeHandler(PrepareItemCraftEvent e) {
+        if (!(e.getRecipe() instanceof Keyed keyedRecipe)) return;
+        if (recipeKeys.contains(keyedRecipe.getKey())) {
+            e.getInventory().setResult(null);
+
+            boolean isMatchRecipe = Arrays.stream(e.getInventory().getMatrix())
+                    .filter(Objects::nonNull)
+                    .allMatch(i -> isCustomColored(i) || isDye(i));
+            if (!isMatchRecipe) return;
+
+            List<ItemStack> notDyeItems = Arrays.stream(e.getInventory().getMatrix())
+                    .filter(Objects::nonNull)
+                    .filter(s -> !isDye(s))
+                    .toList();
+            if (notDyeItems.size() != 1) {
+                return;
+            }
+            var item = notDyeItems.getFirst().clone();
+            if (!isCustomColored(item)) {
+                return;
+            }
+
+            List<ItemStack> dyes = Arrays.stream(e.getInventory().getMatrix())
+                    .filter(Objects::nonNull)
+                    .filter(this::isDye)
+                    .toList();
+
+            var colors = Stream.concat(
+                    itemSkinComponent.getColor(item).stream(),
+                    dyes.stream()
+                            .map(ItemStack::getType)
+                            .map(DYE_MAP::get)
+                            .filter(Objects::nonNull)
+            ).toList();
+
+            itemSkinComponent.setColor(item, mixColors(colors));
+            e.getInventory().setResult(item);
         }
     }
-    
+
+    private Color mixColors(Collection<Color> colors) {
+        int red = (int) colors.stream().mapToInt(Color::getRed).average().orElse(0);
+        int green = (int) colors.stream().mapToInt(Color::getGreen).average().orElse(0);
+        int blue = (int) colors.stream().mapToInt(Color::getBlue).average().orElse(0);
+        red = Math.max(0, Math.min(255, red));
+        green = Math.max(0, Math.min(255, green));
+        blue = Math.max(0, Math.min(255, blue));
+        return Color.fromRGB(red, green, blue);
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void colorClearingHandler(PlayerInteractEvent e) {
         Block b = e.getClickedBlock();
@@ -70,7 +139,6 @@ public class DyeRecipeHandler implements Listener {
         // проверяет тип блока
         if (b.getType() != Material.WATER_CAULDRON) return;
         // проверяет тип предмета
-        if (isDefaultColored(usedItem)) return;
         if (!isCustomColored(usedItem)) return;
         // имеет ли предмет цвет
         if (!itemSkinComponent.hasColor(usedItem)) return;
@@ -93,15 +161,7 @@ public class DyeRecipeHandler implements Listener {
     }
 
     private boolean isDye(ItemStack item) {
-        return DYE_SET.contains(item.getType());
-    }
-
-    private boolean isAllowToDye(ItemStack item) {
-        return isDefaultColored(item) || isCustomColored(item);
-    }
-
-    private boolean isDefaultColored(ItemStack item) {
-        return skinConfiguration.isDefaultDyeable(item);
+        return DYE_MAP.containsKey(item.getType());
     }
 
     private boolean isCustomColored(ItemStack item) {
@@ -109,7 +169,6 @@ public class DyeRecipeHandler implements Listener {
                 .map(ItemSkinDescription::colored)
                 .orElse(false);
     }
-
 
 
 }

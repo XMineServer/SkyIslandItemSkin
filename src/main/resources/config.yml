@@ -1,17 +1,16 @@
 skins:
   - id: minecraft:netherite_sword
-    name: colored_handle
+    name: colored_netherite_sword
     colored: true
     translateName: skin.skyisland.netherite_sword.colored_handle
-    itemAdderReference: skin:netherine_sword_colored
-  - id: myitems:netherite_dragonslayer
-    name: dragonslayer_3dtexture
+    itemAdderReference: skin:netherine_sword_dye
+  - id: myitems:netherite_double
+    name: netherite_double_3d
     colored: false
-    translateName: skin.skyisland.netherite_dragonslayer.3dtexture
-    itemAdderReference: skin:netherite_dragonslayer_3d
-    cmd:
-      strings:
-        - "3dtexture"
-      floats:
-        - 10
-
+    translateName: skin.skyisland.netherite_sword.colored_handle
+    itemAdderReference: skin:netherite_double_3d
+pattern:
+  id: minecraft:paper
+  nameTranslate: skin.skyisland.pattern.name
+  loreTranslateLinePrefix: skin.skyisland.pattern.lore
+  loreTranslateLineCount: 3

@@ -29,8 +29,8 @@ java {
     }
 }
 
-group = "org.itmo"
-version = "1.0-SNAPSHOT"
+group = "ru.skyisland"
+version = "1.0"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
@@ -41,6 +41,7 @@ repositories {
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
     compileOnly("dev.lone:api-itemsadder:4.0.10")
+    implementation("net.kyori:adventure-text-minimessage:4.26.1")
 
 
     compileOnly("org.projectlombok:lombok:1.18.42")

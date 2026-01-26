@@ -2,47 +2,125 @@ package org.skyisland.item.skin;
 
 import dev.lone.itemsadder.api.CustomStack;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import net.kyori.adventure.key.Key;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
+import org.bukkit.Keyed;
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.skyisland.item.skin.command.ReloadCommand;
 import org.skyisland.item.skin.command.SkinCommand;
 import org.skyisland.item.skin.item.ItemKey;
 import org.skyisland.item.skin.item.ItemSkin;
 import org.skyisland.item.skin.item.ItemSkinDescription;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 @SuppressWarnings({"UnstableApiUsage", "unused"})
 public class SkyIslandItemSkin extends JavaPlugin {
 
     private static volatile Boolean hasItemsAdder;
+    private SkinConfiguration skinConfiguration;
+    private ItemSkinComponent itemSkinComponent;
+    private SkinPatternComponent skinPatternComponent;
+    private DyeRecipeHandler dyeRecipeHandler;
+    private SkinPatternApplyHandler patternApply;
 
-    private final Collection<Key> defaultDyeable;
+    @Override
+    public synchronized void onEnable() {
+        ReloadCommand.INSTANCE.setPlugin(this);
+        // Register all commands once
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS.newHandler((h) -> {
+            h.registrar().register(SkinCommand.INSTANCE.createCommand());
+            h.registrar().register(ReloadCommand.INSTANCE.createCommand());
+        }));
+        reload();
+    }
 
-    public SkyIslandItemSkin(Collection<Key> defaultDyeable) {
-        this.defaultDyeable = defaultDyeable;
+    public synchronized void reload() {
+        // Disable old
+        // Can't use skin command when reloading
+        SkinCommand.INSTANCE.setSkinConfiguration(null);
+        SkinCommand.INSTANCE.setItemSkinComponent(null);
+        SkinCommand.INSTANCE.setSkinPatternComponent(null);
+        // Unregister all recipes ang event handlers
+        unregisterAll();
+        // Clear all component
+        removeComponents();
+        // Loading new component
+        saveDefaultConfig();
+        reloadConfig();
+        List<ItemSkinDescription> skinsDescriptions = loadItemSkins();
+        skinConfiguration = new SkinConfiguration(skinsDescriptions);
+        itemSkinComponent = new ItemSkinComponent(this);
+        skinPatternComponent = loadSkinPattern();
+        var dyeableMaterials = skinsDescriptions.stream()
+                .filter(ItemSkinDescription::colored)
+                .map(d -> d.itemSkin().itemKey().getMaterial())
+                .filter(Objects::nonNull)
+                .toList();
+        dyeRecipeHandler = new DyeRecipeHandler(this, itemSkinComponent, dyeableMaterials);
+        patternApply = new SkinPatternApplyHandler(skinPatternComponent, itemSkinComponent);
+
+        dyeRecipeHandler.getRecipes().forEach(Bukkit::addRecipe);
+        Bukkit.getPluginManager().registerEvents(dyeRecipeHandler, this);
+        Bukkit.getPluginManager().registerEvents(patternApply, this);
+        SkinCommand.INSTANCE.setSkinConfiguration(skinConfiguration);
+        SkinCommand.INSTANCE.setItemSkinComponent(itemSkinComponent);
+        SkinCommand.INSTANCE.setSkinPatternComponent(skinPatternComponent);
     }
 
     @Override
-    public void onEnable() {
-        saveDefaultConfig();
-        List<ItemSkinDescription> skinsDescriptions = loadItemSkins();
-        SkinConfiguration skinConfiguration = new SkinConfiguration(skinsDescriptions, defaultDyeable);
-        var itemSkinComponent = new ItemSkinComponent(this);
-        var skinPatternComponent = new SkinPatternComponent(this, TemplateItem.ofMaterial(Material.PAPER));
+    public synchronized void onDisable() {
+        SkinCommand.INSTANCE.setSkinConfiguration(null);
+        SkinCommand.INSTANCE.setItemSkinComponent(null);
+        SkinCommand.INSTANCE.setSkinPatternComponent(null);
+        unregisterAll();
+        removeComponents();
+    }
 
-        var dyeRecipeHandler = new DyeRecipeHandler(itemSkinComponent, skinConfiguration);
-        var patternApply = new SkinPatternApplyHandler(this, skinPatternComponent, itemSkinComponent);
-        Bukkit.getPluginManager().registerEvents(dyeRecipeHandler, this);
-        Bukkit.getPluginManager().registerEvents(patternApply, this);
+    private void unregisterAll() {
+        if (dyeRecipeHandler != null) {
+            // Remove all recipes
+            dyeRecipeHandler.getRecipes().stream()
+                    .<NamespacedKey>mapMulti((recipe, c) -> {
+                        if (recipe instanceof Keyed keyed) {
+                            c.accept(keyed.getKey());
+                        }
+                    })
+                    .forEach(Bukkit::removeRecipe);
+        }
+        HandlerList.unregisterAll(this);
+        SkinCommand.INSTANCE.setSkinConfiguration(null);
+        SkinCommand.INSTANCE.setItemSkinComponent(null);
+        SkinCommand.INSTANCE.setSkinPatternComponent(null);
+    }
 
-        var setSkinCommand = new SkinCommand(skinConfiguration, itemSkinComponent);
+    private void removeComponents() {
+        skinConfiguration = null;
+        itemSkinComponent = null;
+        skinPatternComponent = null;
+        dyeRecipeHandler = null;
+        patternApply = null;
+    }
 
-        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS.newHandler((h) ->
-            h.registrar().register(setSkinCommand.createCommand())
-        ));
+    private SkinPatternComponent loadSkinPattern() {
+        ConfigurationSection configurationSection = getConfig();
+        var section = configurationSection.getConfigurationSection("pattern");
+        if (section == null) {
+            getServer().getLogger().warning("No pattern configuration found!");
+            section = new YamlConfiguration();
+        }
+        var templateItem = TemplateItem.fromConfig(section);
+        var nameTranslate = Objects.requireNonNullElse(section.getString("nameTranslate"), "skin.skyisland.template.name");
+        var loreTranslatePrefix = Objects.requireNonNull(section.getString("loreTranslateLinePrefix"), "skin.skyisland.template.lore");
+        var loreTranslateLineCount = section.getInt("loreTranslateLineCount");
+        var loreTranslate = IntStream.range(1, loreTranslateLineCount + 1)
+                .mapToObj(i -> "%s.%s".formatted(loreTranslatePrefix, i))
+                .toList();
+        return new SkinPatternComponent(this, templateItem, nameTranslate, loreTranslate);
     }
 
     private List<ItemSkinDescription> loadItemSkins() {
@@ -79,8 +157,6 @@ public class SkyIslandItemSkin extends JavaPlugin {
         String translateName = toString(section.get("translateName"));
         String displayName = toString(section.get("displayName"));
         String itemAdderReference = toString(section.get("itemAdderReference"));
-        List<String> strings = List.of();
-        List<Float> floats = List.of();
         if (id == null) {
             getLogger().warning("id not found");
             return Optional.empty();
@@ -93,18 +169,23 @@ public class SkyIslandItemSkin extends JavaPlugin {
             getLogger().warning("translateName not found");
             return Optional.empty();
         }
-        if (itemAdderReference != null) {
-            var stack = CustomStack.getInstance(itemAdderReference);
-            if (stack != null) {
-                var cmd = stack.getItemStack().getItemMeta().getCustomModelDataComponent();
-                strings = cmd.getStrings();
-                floats = cmd.getFloats();
-            }
+        if (itemAdderReference == null) {
+            getLogger().warning("itemAdderReference not found");
+            return Optional.empty();
+        }
+        var stack = CustomStack.getInstance(itemAdderReference);
+        if (stack == null) {
+            getSLF4JLogger().warn("Wrong itemAdderReference, can't found item {}", itemAdderReference);
+            return Optional.empty();
+        }
+        var modelNamespace = stack.getItemStack().getItemMeta().getItemModel();
+        if (modelNamespace == null) {
+            getSLF4JLogger().warn("Wrong itemAdderReference, model {} have no itemModel", itemAdderReference);
+            return Optional.empty();
         }
         return Optional.of(new ItemSkinDescription(
-            new ItemSkin(ItemKey.fromString(id), name),
-                strings,
-                floats,
+                new ItemSkin(ItemKey.fromString(id), name),
+                modelNamespace.toString(),
                 translateName,
                 colored
         ));
@@ -119,8 +200,7 @@ public class SkyIslandItemSkin extends JavaPlugin {
             var builder = ItemSkinDescription.builder().itemSkin(skin);
             builder.colored(modelSection.getBoolean("colored", false));
             builder.translateName(modelSection.getString("translateName", "unknown"));
-            builder.string(modelSection.getStringList("strings"));
-            builder.floats(modelSection.getFloatList("floats"));
+            builder.itemModel(modelSection.getString("itemModel", "unknown"));
             descriptions.add(builder.build());
         }
         return descriptions;

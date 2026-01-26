@@ -1,8 +1,5 @@
 package org.skyisland.item.skin;
 
-import net.kyori.adventure.key.Key;
-import org.bukkit.Material;
-import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.skyisland.item.skin.item.ItemKey;
 import org.skyisland.item.skin.item.ItemSkin;
@@ -22,9 +19,7 @@ public class SkinConfiguration {
 
     private final Map<ItemKey, Set<ItemSkin>> itemSkinMap;
 
-    private final Collection<Key> defaultDyeable;
-
-    public SkinConfiguration(Collection<ItemSkinDescription> skins, Collection<Key> defaultDyeable) {
+    public SkinConfiguration(Collection<ItemSkinDescription> skins) {
         itemSkinDescriptionMap = skins.stream().collect(Collectors.toMap(
                 ItemSkinDescription::itemSkin,
                 Function.identity()
@@ -34,7 +29,6 @@ public class SkinConfiguration {
                 itemDesc -> Set.of(itemDesc.itemSkin()),
                 (s1, s2) -> Stream.concat(s1.stream(), s2.stream()).collect(Collectors.toSet())
         ));
-        this.defaultDyeable = defaultDyeable;
     }
 
     public Optional<ItemSkinDescription> getSkinDescription(@NotNull ItemSkin skin) {
@@ -45,16 +39,9 @@ public class SkinConfiguration {
         return itemSkinMap.getOrDefault(key, Set.of());
     }
 
-    public boolean isDefaultDyeable(@NotNull ItemStack itemStack) {
-        return isDefaultDyeable(itemStack.getType());
-    }
-
-    public boolean isDefaultDyeable(@NotNull Material material) {
-        return isDefaultDyeable(material.key());
-    }
-
-    public boolean isDefaultDyeable(@NotNull Key key) {
-        return defaultDyeable.contains(key);
+    @NotNull
+    public Collection<ItemSkinDescription> itemSkinDescriptions() {
+        return itemSkinDescriptionMap.values();
     }
 
 }

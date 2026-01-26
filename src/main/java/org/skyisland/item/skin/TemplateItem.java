@@ -2,6 +2,7 @@ package org.skyisland.item.skin;
 
 import dev.lone.itemsadder.api.CustomStack;
 import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.function.Predicate;
@@ -42,6 +43,20 @@ public interface TemplateItem extends Predicate<ItemStack>, Supplier<ItemStack> 
         @Override
         public ItemStack get() {
             return customStack.getItemStack().clone();
+        }
+    }
+
+    static TemplateItem fromConfig(ConfigurationSection config) {
+        String id = config.getString("id");
+        var customStack = CustomStack.getInstance(id);
+        if (customStack != null) {
+            return ofCustomStack(customStack);
+        } else {
+            var material = Material.getMaterial(id);
+            if (material == null) {
+                return ofMaterial(Material.PAPER);
+            }
+            return ofMaterial(material);
         }
     }
 

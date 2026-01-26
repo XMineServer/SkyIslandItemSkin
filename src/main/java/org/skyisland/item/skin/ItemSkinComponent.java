@@ -1,12 +1,15 @@
 package org.skyisland.item.skin;
 
-import io.papermc.paper.datacomponent.DataComponentTypes;
+import dev.lone.itemsadder.api.CustomStack;
+import org.bukkit.Color;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.components.CustomModelDataComponent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.skyisland.item.skin.item.ItemSkinDescription;
 
-import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -38,10 +41,8 @@ public class ItemSkinComponent {
         var optSkinDescription = ItemSkinDescription.getItemSkinDescription(namespaceKeyProvider, item.getPersistentDataContainer());
         optSkinDescription.ifPresent((skinDescription) -> {
             item.editPersistentDataContainer(editor -> ItemSkinDescription.removeItemSkinDescription(namespaceKeyProvider, editor));
-            ItemMeta itemMeta = item.getItemMeta();
-            if (itemMeta != null) {
-                item.setItemMeta(clearModelData(itemMeta, skinDescription));
-            }
+            clearModelData(item);
+            clearColor(item);
         });
         return optSkinDescription;
     }
@@ -57,48 +58,76 @@ public class ItemSkinComponent {
      * Проверяет, покрашен ли предмет
      */
     public boolean hasColor(ItemStack item) {
-        return item.hasData(DataComponentTypes.DYED_COLOR);
+        return getColor(item).isPresent();
     }
 
     /**
      * Удаляет цвет с предмета
      */
     public void clearColor(ItemStack item) {
-        item.resetData(DataComponentTypes.DYED_COLOR);
+        final List<Color> colors;
+        CustomStack customStack = CustomStack.byItemStack(item);
+        if (customStack != null) {
+            var clearStack = CustomStack.getInstance(customStack.getNamespacedID());
+            if (clearStack.getItemStack().getItemMeta() instanceof ItemMeta meta) {
+                colors = meta.getCustomModelDataComponent().getColors();
+            } else {
+                colors = List.of();
+            }
+        } else {
+            colors = List.of();
+        }
+        if (item.getItemMeta() instanceof ItemMeta meta) {
+            CustomModelDataComponent customModel = meta.getCustomModelDataComponent();
+            customModel.setColors(colors);
+            meta.setCustomModelDataComponent(customModel);
+            item.setItemMeta(meta);
+        }
+    }
+
+    public Optional<Color> getColor(ItemStack item) {
+        if (item.getItemMeta() instanceof ItemMeta meta) {
+            CustomModelDataComponent customModel = meta.getCustomModelDataComponent();
+            return customModel.getColors().stream().findFirst();
+        }
+        return Optional.empty();
+    }
+
+    public void setColor(ItemStack item, Color colors) {
+        if (item.getItemMeta() instanceof ItemMeta meta) {
+            CustomModelDataComponent customModel = meta.getCustomModelDataComponent();
+            customModel.setColors(List.of(colors));
+            meta.setCustomModelDataComponent(customModel);
+            item.setItemMeta(meta);
+        }
     }
 
     private ItemMeta setModelData(ItemMeta meta, ItemSkinDescription skinDescription) {
         var cmdComponent = meta.getCustomModelDataComponent();
-
-        ArrayList<String> strings = new ArrayList<>(skinDescription.string());
-        strings.addAll(cmdComponent.getStrings());
-        cmdComponent.setStrings(strings);
-
-        ArrayList<Float> floats = new ArrayList<>(skinDescription.floats());
-        floats.addAll(cmdComponent.getFloats());
-        cmdComponent.setFloats(floats);
-
+        meta.setItemModel(skinDescription.itemModelKey());
         meta.setCustomModelDataComponent(cmdComponent);
 
         return meta;
     }
 
-    private ItemMeta clearModelData(ItemMeta meta, ItemSkinDescription skinDescription) {
-        var cmdComponent = meta.getCustomModelDataComponent();
-        cmdComponent.setStrings(
-                cmdComponent.getStrings().stream()
-                        .filter(s -> !skinDescription.string().contains(s))
-                        .toList()
-        );
-        cmdComponent.setFloats(
-                cmdComponent.getFloats().stream()
-                        .filter(s -> !skinDescription.floats().contains(s))
-                        .toList()
-        );
 
-        meta.setCustomModelDataComponent(cmdComponent);
-
-        return meta;
+    private void clearModelData(ItemStack item) {
+        String defaultModel = null;
+        CustomStack customStack = CustomStack.byItemStack(item);
+        if (customStack != null) {
+            var clearStack = CustomStack.getInstance(customStack.getNamespacedID());
+            var modelKey = clearStack.getItemStack().getItemMeta().getItemModel();
+            if (modelKey != null) {
+                defaultModel = modelKey.toString();
+            }
+        }
+        String finalDefaultModel = defaultModel;
+        item.editMeta(meta -> {
+            if (finalDefaultModel != null) {
+                meta.setItemModel(NamespacedKey.fromString(finalDefaultModel));
+            } else {
+                meta.setItemModel(null);
+            }
+        });
     }
-
 }

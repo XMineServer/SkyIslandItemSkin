@@ -2,8 +2,13 @@ package org.skyisland.item.skin.item;
 
 import dev.lone.itemsadder.api.CustomStack;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.Style;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.skyisland.item.skin.SkyIslandItemSkin;
 
 import java.util.Comparator;
@@ -49,6 +54,30 @@ public record ItemKey(
 
     public boolean compareWithKey(Key key) {
         return key.namespace().equals(namespace()) && key.value().equals(key());
+    }
+
+    @Nullable
+    public Material getMaterial() {
+        var stack = CustomStack.getInstance(namespacesId());
+        if (stack != null) {
+            return stack.getItemStack().getType();
+        } else {
+            return Material.matchMaterial(namespacesId());
+        }
+    }
+
+    @NotNull
+    public Component getName() {
+        var stack = CustomStack.getInstance(namespacesId());
+        if (stack != null) {
+            return stack.itemName().style(Style.empty());
+        } else {
+            var mat = Material.matchMaterial(namespacesId());
+            if (mat == null) {
+                return Component.text("Undefined item").style(Style.style(TextDecoration.UNDERLINED));
+            }
+            return Component.translatable(mat).style(Style.empty());
+        }
     }
 
     @Override
