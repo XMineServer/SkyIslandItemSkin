@@ -66,7 +66,6 @@ public class SkinCommand {
     public LiteralCommandNode<CommandSourceStack> createCommand() {
         return Commands.literal(COMMAND)
                 .requires(ctx -> ctx.getSender().hasPermission(PERMISSION))
-                .requires(ctx -> ctx.getExecutor() != null)
                 .then(skinSetSubCommand())
                 .then(skinClearSubCommand())
                 .then(skinGiveSubCommand())
@@ -97,6 +96,7 @@ public class SkinCommand {
     private CommandNode<CommandSourceStack> skinClearSubCommand() {
         return Commands
                 .literal("clear")
+                .requires(ctx -> ctx.getExecutor() != null)
                 .requires(ctx -> ctx.getSender().hasPermission(PERMISSION_CLEAR))
                 .executes(this::clearSkin)
                 .build();
@@ -105,6 +105,7 @@ public class SkinCommand {
     private CommandNode<CommandSourceStack> skinSetSubCommand() {
         return Commands
                 .literal("set")
+                .requires(ctx -> ctx.getExecutor() != null)
                 .requires(ctx -> ctx.getSender().hasPermission(PERMISSION_SET))
                 .then(this.skinSetSelector())
                 .build();

@@ -22,15 +22,15 @@ paper {
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_22
-    targetCompatibility = JavaVersion.VERSION_22
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
     toolchain {
-        languageVersion = JavaLanguageVersion.of(22)
+        languageVersion = JavaLanguageVersion.of(21)
     }
 }
 
 group = "ru.skyisland"
-version = "1.0"
+version = "1.0.1"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
